@@ -1,0 +1,50 @@
+name: CI (Blender 5.2 LTS)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  blender-tests:
+    runs-on: ubuntu-latest
+    env:
+      BLENDER_VERSION: "5.2.4"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgl1 libxrender1 libxxf86vm1 libxfixes3 libxi6 \
+            libxkbcommon0 libxcursor1 libxrandr2 libxinerama1 libsm6 libice6
+
+      - name: Cache Blender ${{ env.BLENDER_VERSION }}
+        id: cache-blender
+        uses: actions/cache@v4
+        with:
+          path: ~/blender-5.2.4-linux-x64
+          key: blender-${{ runner.os }}-${{ env.BLENDER_VERSION }}
+
+      - name: Download and verify Blender ${{ env.BLENDER_VERSION }}
+        if: steps.cache-blender.outputs.cache-hit != 'true'
+        run: |
+          cd "$HOME"
+          curl -fsSLO "https://download.blender.org/release/Blender5.2/blender-${BLENDER_VERSION}-linux-x64.tar.xz"
+          curl -fsSLO "https://download.blender.org/release/Blender5.2/blender-${BLENDER_VERSION}.sha256"
+          grep "blender-${BLENDER_VERSION}-linux-x64.tar.xz" "blender-${BLENDER_VERSION}.sha256" | sha256sum -c -
+          tar -xf "blender-${BLENDER_VERSION}-linux-x64.tar.xz"
+          rm -f "blender-${BLENDER_VERSION}-linux-x64.tar.xz" "blender-${BLENDER_VERSION}.sha256"
+
+      - name: Run RbxRigCheck test suite
+        run: |
+          "$HOME/blender-${BLENDER_VERSION}-linux-x64/blender" -b --factory-startup --python tests/run_blender_tests.py
+
+      - name: Verify extension packaging
+        run: |
+          mkdir -p /tmp/rbx-dist
+          "$HOME/blender-${BLENDER_VERSION}-linux-x64/blender" --command extension build --source-dir rbx_rig_check --output-dir /tmp/rbx-dist
