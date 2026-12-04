@@ -1,0 +1,8 @@
+# Known Limitations
+
+1. **Blender 5.2 LTS Only:** `RbxRigCheck` targets the Blender 5.2 LTS branch (`5.2.0` API baseline). Other Blender versions have not been tested and are not officially supported.
+2. **Custom Rigs Only (Not R15 / Marketplace Avatars):** `RbxRigCheck` does not check R15 joint names (`LowerTorso`, `UpperTorso`), Marketplace avatar triangle budgets, `_OuterCage` / `_InnerCage` meshes, `_Att` attachments, or FACS facial data.
+3. **Blender `EditBone` Transform Semantics:** Unlike Maya joints, Blender `EditBone`s do not store per-bone `scale` or `rotation` values; rest orientation is derived from `head`, `tail`, and `roll`. Accordingly, Check 4 validates **Armature/Mesh Object transforms** and **Pose Mode residual transforms**, rather than flagging naturally angled limbs in Edit Mode.
+4. **No Automatic Repairs:** By design, `RbxRigCheck` is strictly read-only and never modifies your `.blend` file. Fixes such as `Ctrl+A` (Apply Transforms), `Limit Total (4)`, or clearing Pose Mode transforms must be performed intentionally by the user.
+5. **Triangle Budgets & Mesh Topology Not Checked:** v0.1.0 focuses on rigging, weights, transforms, and Armature relationships. Per-mesh triangle limits (20,000 tris), non-manifold geometry, and FBX export preset settings are outside v0.1.0 scope.
+6. **Scene-Scoped Discovery:** Only objects present in the active scene (`context.scene.objects`) are inspected. Unlinked objects sitting only in `bpy.data.objects` are ignored.

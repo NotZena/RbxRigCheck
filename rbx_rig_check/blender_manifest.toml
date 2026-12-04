@@ -1,0 +1,13 @@
+schema_version = "1.0.0"
+
+id = "rbx_rig_check"
+version = "0.1.0"
+name = "RbxRigCheck"
+tagline = "Check custom skinned rigs for Roblox compatibility"
+maintainer = "NotZena"
+type = "add-on"
+
+tags = ["Animation", "Mesh", "3D View"]
+blender_version_min = "5.2.0"
+
+license = ["SPDX:MIT"]
