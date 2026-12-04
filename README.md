@@ -1,6 +1,6 @@
 # RbxRigCheck
 
-A lightweight, read-only Blender add-on that checks **custom skinned character rigs** for common Roblox compatibility problems before export.
+A lightweight Blender add-on that performs **read-only compatibility checks** on **custom skinned character rigs** before Roblox export.
 
 ## Supported Blender Version
 
