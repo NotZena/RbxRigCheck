@@ -1,6 +1,10 @@
 import bpy
 
-from .operators import RBXRIGCHECK_OT_clear, RBXRIGCHECK_OT_scan
+from .operators import (
+    RBXRIGCHECK_OT_clear,
+    RBXRIGCHECK_OT_scan,
+    RBXRIGCHECK_OT_select_object,
+)
 from .properties import RBXRIGCHECK_FindingItem, RBXRIGCHECK_SceneProperties
 from .ui import RBXRIGCHECK_PT_main
 
@@ -9,6 +13,7 @@ _CLASSES = (
     RBXRIGCHECK_SceneProperties,
     RBXRIGCHECK_OT_scan,
     RBXRIGCHECK_OT_clear,
+    RBXRIGCHECK_OT_select_object,
     RBXRIGCHECK_PT_main,
 )
 

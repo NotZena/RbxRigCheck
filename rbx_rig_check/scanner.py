@@ -2,13 +2,26 @@ import bpy
 
 from .checks import check_relationships, check_root, check_transforms, check_weights
 from .checks.relationships import MeshRelation
-from .results import Finding, ScanReport, Severity
+from .results import ScanReport, Severity
+
+
+def _is_selected_in_view_layer(
+    obj: bpy.types.Object, view_layer: bpy.types.ViewLayer | None
+) -> bool:
+    try:
+        if view_layer is not None:
+            return obj.select_get(view_layer=view_layer)
+        return obj.select_get()
+    except RuntimeError:
+        # Object is in scene.objects inside an excluded ViewLayer collection.
+        return False
 
 
 def discover_related_meshes(
     scene: bpy.types.Scene,
     arm_obj: bpy.types.Object,
     include_selected_meshes: bool = False,
+    view_layer: bpy.types.ViewLayer | None = None,
 ) -> list[MeshRelation]:
     arm_bone_names = {bone.name for bone in arm_obj.data.bones}
     relations: list[MeshRelation] = []
@@ -21,7 +34,11 @@ def discover_related_meshes(
         has_target_mod = any(
             m.type == "ARMATURE" and m.object == arm_obj for m in obj.modifiers
         )
-        is_selected = include_selected_meshes and obj.select_get()
+        is_selected = (
+            _is_selected_in_view_layer(obj, view_layer)
+            if include_selected_meshes
+            else False
+        )
 
         if not (is_child or has_target_mod or is_selected):
             continue
@@ -47,6 +64,7 @@ def scan_rig(
     scene: bpy.types.Scene,
     arm_obj: bpy.types.Object,
     include_selected_meshes: bool = False,
+    view_layer: bpy.types.ViewLayer | None = None,
 ) -> ScanReport:
     if arm_obj is None or arm_obj.type != "ARMATURE":
         raise ValueError("scan_rig requires a valid Armature object.")
@@ -56,6 +74,7 @@ def scan_rig(
         scene=scene,
         arm_obj=arm_obj,
         include_selected_meshes=include_selected_meshes,
+        view_layer=view_layer,
     )
 
     rel_findings, skinned_meshes = check_relationships(arm_obj, relations)
@@ -66,7 +85,6 @@ def scan_rig(
     report.findings.extend(check_root(arm_obj, skinned_meshes))
     report.findings.extend(check_weights(arm_obj, skinned_meshes))
 
-    # Keep deterministic ordering: ERROR -> WARNING -> PASS
     severity_rank = {
         Severity.ERROR: 0,
         Severity.WARNING: 1,

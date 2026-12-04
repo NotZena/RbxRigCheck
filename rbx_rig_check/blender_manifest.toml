@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "rbx_rig_check"
-version = "0.1.0"
+version = "0.1.1"
 name = "RbxRigCheck"
 tagline = "Check custom skinned rigs for Roblox compatibility"
 maintainer = "NotZena"

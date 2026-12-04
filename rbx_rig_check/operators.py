@@ -34,6 +34,7 @@ class RBXRIGCHECK_OT_scan(bpy.types.Operator):
             scene=context.scene,
             arm_obj=arm_obj,
             include_selected_meshes=props.include_selected_meshes,
+            view_layer=context.view_layer,
         )
 
         props.findings.clear()
@@ -81,4 +82,36 @@ class RBXRIGCHECK_OT_clear(bpy.types.Operator):
         props.error_count = 0
         props.warning_count = 0
         props.pass_count = 0
+        return {"FINISHED"}
+
+
+class RBXRIGCHECK_OT_select_object(bpy.types.Operator):
+    bl_idname = "rbx_rig_check.select_object"
+    bl_label = "Select Object"
+    bl_description = "Select the object referenced by this finding in the viewport"
+    bl_options = {"REGISTER"}
+
+    object_name: bpy.props.StringProperty(name="Object Name")
+
+    def execute(self, context: bpy.types.Context) -> set[str]:
+        if not self.object_name:
+            return {"CANCELLED"}
+
+        view_layer = context.view_layer
+        target_obj = view_layer.objects.get(self.object_name)
+        if target_obj is None:
+            self.report(
+                {"WARNING"},
+                f"Object '{self.object_name}' is missing or in an excluded collection.",
+            )
+            return {"CANCELLED"}
+
+        if context.mode != "OBJECT" and context.active_object is not None:
+            bpy.ops.object.mode_set(mode="OBJECT")
+
+        for obj in view_layer.objects:
+            obj.select_set(False)
+
+        target_obj.select_set(True)
+        view_layer.objects.active = target_obj
         return {"FINISHED"}

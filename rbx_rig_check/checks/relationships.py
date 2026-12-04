@@ -19,7 +19,7 @@ def check_relationships(
     relations: list[MeshRelation],
 ) -> tuple[list[Finding], list[bpy.types.Object]]:
     """
-    Validates Check 6 (Armature modifiers) and Check 7 (Mesh-to-Armature links).
+    Validates Armature modifiers (Check 6) and Mesh-to-Armature links (Check 7).
 
     Returns (findings, skinned_meshes_for_weight_and_root_checks).
     """
@@ -30,15 +30,16 @@ def check_relationships(
         findings.append(
             Finding(
                 check_id="CHK_REL_NO_MESHES",
-                severity=Severity.ERROR,
+                severity=Severity.WARNING,
                 title="No Meshes Linked to Armature",
                 summary=(
-                    f"No meshes are parented to or targeting Armature "
-                    f"'{arm_obj.name}'."
+                    f"No meshes in the active scene are parented to or targeting "
+                    f"Armature '{arm_obj.name}'."
                 ),
                 reason=(
-                    "A skinned rig needs at least one mesh parented to the Armature "
-                    "and deformed by an Armature modifier referencing it."
+                    "Expected if this is an animation-only armature. Otherwise, "
+                    "parent your skinned mesh to the Armature with an Armature "
+                    "modifier."
                 ),
                 object_name=arm_obj.name,
             )
@@ -52,7 +53,6 @@ def check_relationships(
         arm_mods = [m for m in mesh_obj.modifiers if m.type == "ARMATURE"]
         other_mods = [m for m in mesh_obj.modifiers if m.type != "ARMATURE"]
 
-        # Check 7a: Bone-parented rigid mesh vs skinned Armature relationship
         if rel.is_child and mesh_obj.parent_type == "BONE":
             findings.append(
                 Finding(
@@ -64,10 +64,9 @@ def check_relationships(
                         f"'{mesh_obj.parent_bone}' instead of using an Armature modifier."
                     ),
                     reason=(
-                        "For custom skinned rigs, Roblox expects meshes to be parented "
-                        "to the Armature object with an Armature modifier and vertex "
-                        "weights. Rigid bone-parenting can skip skinning or produce "
-                        "unexpected hierarchy results on import."
+                        "Export best practice: for skinned rigs, Roblox expects meshes "
+                        "parented to the Armature object with an Armature modifier and "
+                        "vertex weights."
                     ),
                     object_name=mesh_obj.name,
                     bone_name=mesh_obj.parent_bone,
@@ -75,24 +74,23 @@ def check_relationships(
             )
             continue
 
-        # Check 7b: Selected mesh with no link to the intended Armature
         if not rel.is_child and not rel.has_target_armature_mod:
             if rel.matching_bone_group_count > 0:
                 findings.append(
                     Finding(
                         check_id="CHK_REL_UNLINKED_MATCHING_MESH",
-                        severity=Severity.ERROR,
-                        title="Mesh Has Matching Bone Groups but No Armature Link",
+                        severity=Severity.WARNING,
+                        title="Selected Mesh Has Matching Bone Groups but No Link",
                         summary=(
                             f"Selected mesh '{mesh_obj.name}' has "
                             f"{rel.matching_bone_group_count} vertex group(s) matching "
                             f"'{arm_obj.name}', but is neither parented to it nor "
-                            "configured with an Armature modifier targeting it."
+                            "deformed by an Armature modifier targeting it."
                         ),
                         reason=(
-                            "Without a valid Armature modifier (and Armature parenting), "
-                            "Blender will not export skin weights connecting this mesh "
-                            "to the rig."
+                            "Blender Export: without an Armature modifier (and Armature "
+                            "parenting), FBX export will not bind this mesh's vertex "
+                            "weights to the rig."
                         ),
                         object_name=mesh_obj.name,
                     )
@@ -109,8 +107,7 @@ def check_relationships(
                             f"'{arm_obj.name}'."
                         ),
                         reason=(
-                            "If this mesh is meant to be part of the rig, parent it to "
-                            "the Armature with an Armature modifier and assign weights. "
+                            "If this mesh belongs to the rig, bind it to the Armature. "
                             "Otherwise, deselect it or uncheck 'Include Selected Meshes'."
                         ),
                         object_name=mesh_obj.name,
@@ -118,22 +115,27 @@ def check_relationships(
                 )
             continue
 
-        # Check 6: Armature modifier presence and configuration
         valid_target_mod_found = False
 
         if not arm_mods:
+            # Error only if skinning intent exists (bone vertex groups present);
+            # otherwise warn that a child mesh has no Armature modifier.
+            has_skin_groups = rel.matching_bone_group_count > 0
             findings.append(
                 Finding(
                     check_id="CHK_MOD_MISSING",
-                    severity=Severity.ERROR,
+                    severity=Severity.ERROR if has_skin_groups else Severity.WARNING,
                     title="Missing Armature Modifier",
                     summary=(
                         f"Mesh '{mesh_obj.name}' is parented to '{arm_obj.name}' "
                         "but has no Armature modifier."
                     ),
                     reason=(
-                        "Blender's FBX exporter requires an Armature modifier pointing "
-                        "to the Armature object to export skinning deformation."
+                        "Blender Export: Blender's FBX exporter requires an Armature "
+                        "modifier pointing to the Armature to export skin weights."
+                        if has_skin_groups
+                        else "Child mesh has no bone vertex groups and no Armature "
+                        "modifier (okay only if intentionally rigid/unskinned)."
                     ),
                     object_name=mesh_obj.name,
                 )
@@ -150,8 +152,8 @@ def check_relationships(
                             "modifiers. Expected 1."
                         ),
                         reason=(
-                            "Multiple Armature modifiers on a single mesh can cause "
-                            "confusing double-deformation or ambiguous export behavior."
+                            "Multiple Armature modifiers on one mesh can cause "
+                            "double-deformation or ambiguous export behavior."
                         ),
                         object_name=mesh_obj.name,
                     )
@@ -169,8 +171,8 @@ def check_relationships(
                                 "has an empty Object field."
                             ),
                             reason=(
-                                "An Armature modifier with no target Armature does not "
-                                "deform the mesh or export skinning data."
+                                "Blender Export: an Armature modifier with no target "
+                                "Armature will not export skinning data."
                             ),
                             object_name=mesh_obj.name,
                         )
@@ -186,8 +188,8 @@ def check_relationships(
                                 f"'{mod.object.name}' instead of '{arm_obj.name}'."
                             ),
                             reason=(
-                                "Parenting a mesh to one Armature while deforming it "
-                                "with another creates mismatched exports in Roblox Studio."
+                                "Blender Export: parenting a mesh to one Armature while "
+                                "deforming it with another breaks export hierarchy."
                             ),
                             object_name=mesh_obj.name,
                         )
@@ -206,9 +208,9 @@ def check_relationships(
                                     "'Vertex Groups' turned off."
                                 ),
                                 reason=(
-                                    "Roblox skinning relies exclusively on vertex group "
-                                    "weights. With 'Vertex Groups' disabled, skin "
-                                    "weights will not bind or export properly."
+                                    "Blender Export: Roblox skinning relies on vertex "
+                                    "group weights. With 'Vertex Groups' disabled, "
+                                    "skin weights will not bind or export."
                                 ),
                                 object_name=mesh_obj.name,
                             )
@@ -224,9 +226,9 @@ def check_relationships(
                                     "'Bone Envelopes' enabled."
                                 ),
                                 reason=(
-                                    "Roblox does not support Blender bone envelope "
-                                    "falloffs. Disable Bone Envelopes and rely solely on "
-                                    "Vertex Groups so viewport deformation matches Studio."
+                                    "Best practice: Roblox does not import Blender "
+                                    "bone envelope falloffs. Disable Bone Envelopes so "
+                                    "viewport deformation matches Studio."
                                 ),
                                 object_name=mesh_obj.name,
                             )
@@ -242,8 +244,8 @@ def check_relationships(
                                     "viewport display disabled."
                                 ),
                                 reason=(
-                                    "Keep the Armature modifier enabled in the viewport "
-                                    "to verify deformations before exporting."
+                                    "Best practice: keep the Armature modifier enabled "
+                                    "in the viewport to verify deformations before export."
                                 ),
                                 object_name=mesh_obj.name,
                             )
@@ -267,7 +269,6 @@ def check_relationships(
                     )
                 )
 
-        # Check 7c: Modifier present without parent relationship
         if rel.has_target_armature_mod and not rel.is_child:
             findings.append(
                 Finding(
@@ -276,12 +277,12 @@ def check_relationships(
                     title="Skinned Mesh Not Parented to Armature",
                     summary=(
                         f"Mesh '{mesh_obj.name}' targets '{arm_obj.name}' via a "
-                        "modifier, but is not parented to it."
+                        "modifier, but is not directly parented to it."
                     ),
                     reason=(
-                        "Roblox's Blender rigging guides expect skinned meshes to be "
-                        "parented to the Armature object so hierarchy selection and "
-                        "FBX export stay unified."
+                        "Export best practice: Roblox's Blender guides parent skinned "
+                        "meshes directly to the Armature so hierarchy export stays "
+                        "unified."
                     ),
                     object_name=mesh_obj.name,
                 )
@@ -301,7 +302,6 @@ def check_relationships(
                 )
             )
 
-        # Unapplied non-Armature modifiers
         if other_mods:
             mod_names = ", ".join(m.name for m in other_mods[:5])
             findings.append(
@@ -314,15 +314,13 @@ def check_relationships(
                         f"modifier(s): {mod_names}."
                     ),
                     reason=(
-                        "Roblox's Blender export documentation recommends applying or "
-                        "removing non-Armature modifiers (Mirror, Subsurf, Solidify, "
-                        "etc.) before exporting so vertex counts and weights match."
+                        "Export best practice: apply or remove non-Armature modifiers "
+                        "(Mirror, Subsurf, Solidify, etc.) before exporting."
                     ),
                     object_name=mesh_obj.name,
                 )
             )
 
-        # Orphaned vertex groups not matching any bone in the Armature
         orphaned_groups = [
             vg.name for vg in mesh_obj.vertex_groups if vg.name not in arm_bone_names
         ]
@@ -338,16 +336,20 @@ def check_relationships(
                         f"group(s) that match no bone in '{arm_obj.name}': {preview}."
                     ),
                     reason=(
-                        "Mismatched or leftover vertex group names (for example after "
-                        "renaming bones) will not bind to the rig on export."
+                        "Leftover or mismatched vertex group names will not bind to "
+                        "this rig on export."
                     ),
                     object_name=mesh_obj.name,
                 )
             )
 
-        # Include in weight/root checks if it is bound or explicitly parented as skinnable
+        # Only run weight/root checks on meshes actually intending to skin to arm_obj
+        # (avoids cascading weight errors if a child mesh targets a different armature).
         if rel.has_target_armature_mod or (
-            rel.is_child and mesh_obj.parent_type == "OBJECT"
+            rel.is_child
+            and mesh_obj.parent_type == "OBJECT"
+            and not arm_mods
+            and rel.matching_bone_group_count > 0
         ):
             skinned_meshes.append(mesh_obj)
 

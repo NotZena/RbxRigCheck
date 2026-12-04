@@ -90,7 +90,14 @@ class RBXRIGCHECK_PT_main(bpy.types.Panel):
                 details = card.column(align=True)
                 details.label(text=f"Severity: {item.severity}")
                 if item.object_name:
-                    details.label(text=f"Object: {item.object_name}")
+                    obj_row = details.row(align=True)
+                    obj_row.label(text=f"Object: {item.object_name}")
+                    op = obj_row.operator(
+                        "rbx_rig_check.select_object",
+                        text="Select",
+                        icon="RESTRICT_SELECT_OFF",
+                    )
+                    op.object_name = item.object_name
                 if item.bone_name:
                     details.label(text=f"Bone: {item.bone_name}")
                 if item.vertex_preview:

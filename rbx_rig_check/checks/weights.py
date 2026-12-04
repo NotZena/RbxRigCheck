@@ -1,3 +1,5 @@
+import math
+
 import bpy
 
 from ..results import Finding, Severity
@@ -46,15 +48,25 @@ def check_weights(
         dirty_over_4_verts: list[int] = []
         unweighted_verts: list[int] = []
         unnormalized_verts: list[int] = []
+        invalid_weight_verts: list[int] = []
         weighted_non_deform_bones: set[str] = set()
 
         for v in mesh_data.vertices:
             bone_entries = [
                 g for g in v.groups if g.group in bone_group_indices
             ]
-            active_entries = [
-                g for g in bone_entries if g.weight > _WEIGHT_THRESHOLD
-            ]
+
+            has_non_finite = False
+            active_entries = []
+            for g in bone_entries:
+                if not math.isfinite(g.weight):
+                    has_non_finite = True
+                    continue
+                if g.weight > _WEIGHT_THRESHOLD:
+                    active_entries.append(g)
+
+            if has_non_finite:
+                invalid_weight_verts.append(v.index)
 
             for g in active_entries:
                 bname = bone_group_indices[g.group]
@@ -72,7 +84,26 @@ def check_weights(
             elif abs(total_weight - 1.0) > _NORM_TOLERANCE:
                 unnormalized_verts.append(v.index)
 
-        # Check 1: > 4 bone influences
+        if invalid_weight_verts:
+            findings.append(
+                Finding(
+                    check_id="CHK_INVALID_WEIGHTS",
+                    severity=Severity.ERROR,
+                    title="Corrupted (NaN/Infinite) Vertex Weights",
+                    summary=(
+                        f"Mesh '{mesh_obj.name}' has {len(invalid_weight_verts)} "
+                        "vertex/vertices with NaN or infinite bone weights."
+                    ),
+                    reason=(
+                        "Non-finite weights corrupt skinning data on export. Run "
+                        "Weights > Clean and Normalize All."
+                    ),
+                    object_name=mesh_obj.name,
+                    vertex_indices=tuple(invalid_weight_verts),
+                )
+            )
+
+        # Mandatory Roblox General Spec: max 4 influences per vertex
         if over_4_verts:
             findings.append(
                 Finding(
@@ -84,10 +115,10 @@ def check_weights(
                         f"vertices influenced by more than 4 bones."
                     ),
                     reason=(
-                        "Roblox enforces a hard limit of 4 bone influences per vertex. "
-                        "Extra influences are dropped or truncated on import, causing "
-                        "unexpected skinning deformation. Use Weight Paint > Weights > "
-                        "Limit Total (4) and Clean."
+                        "Mandatory Roblox requirement: A vertex cannot be influenced "
+                        "by more than 4 bones. Extra influences are dropped or "
+                        "truncated on import. Use Weight Paint > Weights > Limit Total "
+                        "(4) and Clean."
                     ),
                     object_name=mesh_obj.name,
                     vertex_indices=tuple(over_4_verts),
@@ -103,7 +134,7 @@ def check_weights(
                         f"Mesh '{mesh_obj.name}': all {len(mesh_data.vertices)} "
                         "vertices have <= 4 active bone influences."
                     ),
-                    reason="Satisfies Roblox's 4-bone-per-vertex limit.",
+                    reason="Satisfies Roblox's mandatory 4-bone-per-vertex limit.",
                     object_name=mesh_obj.name,
                 )
             )
@@ -120,20 +151,21 @@ def check_weights(
                         "weights."
                     ),
                     reason=(
-                        "Although near-zero weights may be stripped on export, running "
-                        "Weights > Clean keeps weight painting tidy and predictable."
+                        "Best practice: running Weights > Clean removes zero-weight "
+                        "slots so weight painting stays predictable."
                     ),
                     object_name=mesh_obj.name,
                     vertex_indices=tuple(dirty_over_4_verts),
                 )
             )
 
-        # Check 2: Unweighted vertices
+        # Best practice (Studio accepts unweighted vertices, e.g. rigid anchors,
+        # though on characters/limbs it usually indicates missed painting).
         if unweighted_verts:
             findings.append(
                 Finding(
                     check_id="CHK_UNWEIGHTED_VERTS",
-                    severity=Severity.ERROR,
+                    severity=Severity.WARNING,
                     title="Unweighted Vertices in Skinned Mesh",
                     summary=(
                         f"Mesh '{mesh_obj.name}' has {len(unweighted_verts)} vertex/"
@@ -141,9 +173,9 @@ def check_weights(
                         "meaningful bone weights."
                     ),
                     reason=(
-                        "Vertices with zero bone weight remain pinned in place at "
-                        "rest pose while the rest of the rig moves, causing spikes "
-                        "and torn geometry in Roblox animations."
+                        "Rigging best practice: unweighted vertices remain pinned in "
+                        "place at rest pose during animation, which usually causes "
+                        "stretched spikes unless intentionally static."
                     ),
                     object_name=mesh_obj.name,
                     vertex_indices=tuple(unweighted_verts),
@@ -175,9 +207,9 @@ def check_weights(
                         "vertices whose bone weights do not sum to 1.0."
                     ),
                     reason=(
-                        "Roblox normalizes skin weights on import, so unnormalized "
-                        "weights in Blender may deform differently in Studio than in "
-                        "Blender's viewport. Run Weights > Normalize All."
+                        "Best practice: Roblox normalizes skin weights on import, so "
+                        "unnormalized weights may deform differently in Studio than in "
+                        "Blender. Run Weights > Normalize All."
                     ),
                     object_name=mesh_obj.name,
                     vertex_indices=tuple(unnormalized_verts),
